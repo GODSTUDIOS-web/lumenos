@@ -61,7 +61,7 @@ echo '[2/7] Instalando kernel, Wine e ferramentas essenciais...'
 chroot "$ROOTFS" apt-get update
 chroot "$ROOTFS" apt-get install -y --no-install-recommends \
   linux-image-arm64 systemd-sysv dbus \
-  wine64 \
+  wine64 wine64-preloader \
   bash-completion curl nano htop less openssh-client
 
 # Console-only init: no display manager, no desktop environment, no daemons.
@@ -126,7 +126,18 @@ else
 fi
 
 echo '[5/7] Validando conteúdo...'
-WINEARCH=win64 WINEPREFIX=/root/.wine64 chroot "$ROOTFS" /usr/lib/wine/wine64 --version | tee "$OUT/wine-version.txt"
+NTDLL_SO="$(find "$ROOTFS/usr/lib" "$ROOTFS/lib" -type f -name ntdll.so -print -quit 2>/dev/null || true)"
+if [ -z "$NTDLL_SO" ]; then
+  echo 'ERRO: ntdll.so não foi instalado pelo pacote libwine.' >&2
+  exit 1
+fi
+WINE_DLL_DIR="/${NTDLL_SO#"$ROOTFS/"}"
+WINE_DLL_DIR="$(dirname "$WINE_DLL_DIR")"
+printf 'Wine ntdll.so: %s\n' "$WINE_DLL_DIR" | tee "$OUT/wine-runtime-path.txt"
+# Debian ARM64 may place the Unix Wine DLLs outside the loader's default path.
+# Passing WINEDLLPATH makes the runtime deterministic in a minimal chroot.
+WINEARCH=win64 WINEPREFIX=/root/.wine64 WINEDLLPATH="$WINE_DLL_DIR" \
+  chroot "$ROOTFS" /usr/lib/wine/wine64 --version | tee "$OUT/wine-version.txt"
 du -sh "$ROOTFS" | tee "$OUT/installed-size.txt"
 
 echo '[6/7] Criando manifesto...'
