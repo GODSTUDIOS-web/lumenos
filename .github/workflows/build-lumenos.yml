@@ -1,0 +1,52 @@
+name: Build LumenOS Debian ARM64
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+  schedule:
+    - cron: '0 3 * * 0'
+
+permissions:
+  contents: read
+
+env:
+  DEBIAN_FRONTEND: noninteractive
+
+jobs:
+  build-arm64:
+    # Runner ARM64 nativo: compila sem emulação.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends debootstrap zstd ca-certificates
+
+      - name: Build LumenOS
+        run: |
+          chmod +x ./build-lumenos-debian.sh
+          sudo ./build-lumenos-debian.sh
+
+      - name: Show result
+        run: |
+          ls -lh out/
+          cat out/installed-size.txt
+          cat out/wine-version.txt
+
+      - name: Upload LumenOS rootfs
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumenos-debian-stable-arm64
+          path: |
+            out/lumenos-debian-stable-arm64-rootfs.tar.*
+            out/README.txt
+            out/installed-size.txt
+            out/wine-version.txt
+          if-no-files-found: error
+          retention-days: 30
